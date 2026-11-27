@@ -1,0 +1,256 @@
+<Window x:Class="SimpleFirewall.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:sys="clr-namespace:System;assembly=mscorlib"
+        Title="Простой файрвол" Width="1200" Height="740" MinWidth="950" MinHeight="540"
+        FontFamily="Segoe UI" FontSize="13" Closing="Window_Closing">
+
+    <Window.Resources>
+        <Style TargetType="Button">
+            <Setter Property="Padding" Value="14,6"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+        </Style>
+        <x:Array x:Key="ActionList" Type="sys:String">
+            <sys:String>allow</sys:String>
+            <sys:String>deny</sys:String>
+        </x:Array>
+        <x:Array x:Key="ProtoList" Type="sys:String">
+            <sys:String>any</sys:String>
+            <sys:String>tcp</sys:String>
+            <sys:String>udp</sys:String>
+            <sys:String>icmp</sys:String>
+        </x:Array>
+    </Window.Resources>
+
+    <DockPanel>
+
+        <!-- Верхняя панель управления -->
+        <Border DockPanel.Dock="Top" Background="#F3F4F6" Padding="12" BorderBrush="#D1D5DB" BorderThickness="0,0,0,1">
+            <DockPanel LastChildFill="False">
+                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                    <Button x:Name="StartBtn" Content="▶  Запустить" Click="Start_Click"
+                            Background="#2E7D32" Foreground="White" FontWeight="SemiBold"/>
+                    <Button x:Name="StopBtn" Content="■  Остановить" Click="Stop_Click" IsEnabled="False"
+                            Background="#C62828" Foreground="White" FontWeight="SemiBold"/>
+                    <TextBlock Text="Интерфейс:" VerticalAlignment="Center" Margin="12,0,6,0"/>
+                    <ComboBox x:Name="IfaceBox" Width="280" DisplayMemberPath="Title" VerticalContentAlignment="Center"/>
+                    <CheckBox x:Name="DemoBox" Content="Демо-режим (без драйвера)" Margin="16,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Ellipse x:Name="StateDot" Width="14" Height="14" Fill="Gray" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="StateText" Text="Остановлен" FontWeight="SemiBold"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Border x:Name="AdminWarn" DockPanel.Dock="Top" Background="#FFF4CE" Padding="12,8" Visibility="Collapsed">
+            <TextBlock TextWrapping="Wrap"
+                       Text="Программа запущена без прав администратора, поэтому доступен только демо-режим. Для реального перехвата пакетов запустите Visual Studio от имени администратора."/>
+        </Border>
+
+        <StatusBar DockPanel.Dock="Bottom">
+            <StatusBarItem><TextBlock x:Name="StatsText" Text="Всего: 0"/></StatusBarItem>
+        </StatusBar>
+
+        <TabControl Margin="8">
+
+            <!-- ТРАФИК -->
+            <TabItem Header="  Трафик  ">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                        <Button Content="Очистить таблицу" Click="ClearTraffic_Click"/>
+                        <TextBlock VerticalAlignment="Center" Foreground="Gray"
+                                   Text="Новые пакеты сверху. Заблокированные подсвечены красным."/>
+                    </StackPanel>
+                    <DataGrid x:Name="TrafficGrid" Grid.Row="1" AutoGenerateColumns="False" IsReadOnly="True"
+                              CanUserAddRows="False" HeadersVisibility="Column" RowHeaderWidth="0"
+                              GridLinesVisibility="Horizontal" HorizontalGridLinesBrush="#E5E7EB">
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Action}" Value="DENY">
+                                        <Setter Property="Background" Value="#FDE7E7"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Время" Binding="{Binding Time}" Width="90"/>
+                            <DataGridTextColumn Header="Действие" Binding="{Binding Action}" Width="80"/>
+                            <DataGridTextColumn Header="Напр." Binding="{Binding Dir}" Width="70"/>
+                            <DataGridTextColumn Header="Протокол" Binding="{Binding Proto}" Width="70"/>
+                            <DataGridTextColumn Header="Источник" Binding="{Binding Source}" Width="230"/>
+                            <DataGridTextColumn Header="Назначение" Binding="{Binding Destination}" Width="230"/>
+                            <DataGridTextColumn Header="Флаги" Binding="{Binding Flags}" Width="70"/>
+                            <DataGridTextColumn Header="Правило / причина" Binding="{Binding Rule}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+            </TabItem>
+
+            <!-- ПРАВИЛА -->
+            <TabItem Header="  Правила  ">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,6">
+                        <TextBlock Text="Если правило не подошло:" VerticalAlignment="Center" Margin="0,0,6,6"/>
+                        <ComboBox x:Name="DefaultBox" Width="260" Margin="0,0,16,6" SelectedIndex="0">
+                            <ComboBoxItem Content="Разрешать (allow)"/>
+                            <ComboBoxItem Content="Блокировать (deny)"/>
+                        </ComboBox>
+                        <Button Content="＋ Добавить правило" Click="AddRule_Click" Margin="0,0,8,6"/>
+                        <Button Content="Удалить выбранное" Click="DeleteRule_Click" Margin="0,0,8,6"/>
+                        <Button Content="✔ Применить" Click="Apply_Click" Margin="0,0,8,6"
+                                Background="#1565C0" Foreground="White" FontWeight="SemiBold"/>
+                        <Button Content="Загрузить из файла…" Click="Load_Click" Margin="0,0,8,6"/>
+                        <Button Content="Сохранить в файл…" Click="Save_Click" Margin="0,0,8,6"/>
+                    </WrapPanel>
+                    <TextBlock Grid.Row="1" Foreground="Gray" TextWrapping="Wrap" Margin="0,0,0,8"
+                               Text="Меньший приоритет проверяется раньше, решает первое подошедшее правило. Пустое поле = любое значение. IP: 10.0.0.5, 10.0.0.0/8 или список через запятую. Порты: 80, 8000-8100. MAC: AA:BB:CC:DD:EE:FF (для устройств локальной сети). Файл rules.json при изменении вне программы перечитывается автоматически."/>
+                    <DataGrid x:Name="RulesGrid" Grid.Row="2" AutoGenerateColumns="False" CanUserAddRows="False"
+                              HeadersVisibility="Column" RowHeaderWidth="0" GridLinesVisibility="All"
+                              HorizontalGridLinesBrush="#E5E7EB" VerticalGridLinesBrush="#E5E7EB">
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="Вкл." Binding="{Binding Enabled, UpdateSourceTrigger=PropertyChanged}" Width="50"/>
+                            <DataGridTextColumn Header="Приоритет" Binding="{Binding Priority}" Width="75"/>
+                            <DataGridComboBoxColumn Header="Действие" ItemsSource="{StaticResource ActionList}"
+                                                    SelectedItemBinding="{Binding Action, UpdateSourceTrigger=PropertyChanged}" Width="80"/>
+                            <DataGridComboBoxColumn Header="Протокол" ItemsSource="{StaticResource ProtoList}"
+                                                    SelectedItemBinding="{Binding Protocol, UpdateSourceTrigger=PropertyChanged}" Width="75"/>
+                            <DataGridTextColumn Header="IP источника" Binding="{Binding SrcIp}" Width="120"/>
+                            <DataGridTextColumn Header="Порт источника" Binding="{Binding SrcPort}" Width="100"/>
+                            <DataGridTextColumn Header="IP назначения" Binding="{Binding DstIp}" Width="120"/>
+                            <DataGridTextColumn Header="Порт назначения" Binding="{Binding DstPort}" Width="120"/>
+                            <DataGridTextColumn Header="MAC источника" Binding="{Binding SrcMac}" Width="130"/>
+                            <DataGridTextColumn Header="MAC назначения" Binding="{Binding DstMac}" Width="130"/>
+                            <DataGridTextColumn Header="Комментарий" Binding="{Binding Comment}" Width="*"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                    <TextBlock x:Name="MsgText" Grid.Row="3" Margin="0,8,0,0" TextWrapping="Wrap"/>
+                </Grid>
+            </TabItem>
+
+            <!-- ЗАЩИТА -->
+            <TabItem Header="  Защита  ">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Margin="16" HorizontalAlignment="Left" Width="760">
+                        <TextBlock Text="Защита и контроль соединений" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,10"/>
+
+                        <CheckBox x:Name="StatefulBox" IsChecked="True" Content="Отслеживание соединений (stateful)" FontWeight="SemiBold"/>
+                        <TextBlock Foreground="Gray" TextWrapping="Wrap" Margin="22,2,0,14"
+                                   Text="Ответные пакеты уже разрешённых соединений пропускаются автоматически, даже если политика по умолчанию «Блокировать». Новые соединения проверяются по правилам."/>
+
+                        <Grid Margin="0,0,0,10">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="400"/>
+                                <ColumnDefinition Width="80"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="Auto"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="Ограничение скорости: пакетов/с с одного входящего IP" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                            <TextBox x:Name="RateBox" Grid.Row="0" Grid.Column="1" Text="0" Margin="0,0,0,8"/>
+                            <TextBlock Grid.Row="0" Grid.Column="2" Text="  0 = выключено" Foreground="Gray" VerticalAlignment="Center" Margin="0,0,0,8"/>
+
+                            <TextBlock Grid.Row="1" Text="Защита от SYN-flood: SYN/с с одного IP" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                            <TextBox x:Name="SynBox" Grid.Row="1" Grid.Column="1" Text="100" Margin="0,0,0,8"/>
+                            <TextBlock Grid.Row="1" Grid.Column="2" Text="  при превышении адрес блокируется" Foreground="Gray" VerticalAlignment="Center" Margin="0,0,0,8"/>
+
+                            <TextBlock Grid.Row="2" Text="Защита от ping-flood: ping-запросов/с с одного IP" VerticalAlignment="Center" Margin="0,0,0,8"/>
+                            <TextBox x:Name="PingBox" Grid.Row="2" Grid.Column="1" Text="20" Margin="0,0,0,8"/>
+                            <TextBlock Grid.Row="2" Grid.Column="2" Text="  при превышении адрес блокируется" Foreground="Gray" VerticalAlignment="Center" Margin="0,0,0,8"/>
+
+                            <TextBlock Grid.Row="3" Text="Время блокировки нарушителя, секунд" VerticalAlignment="Center"/>
+                            <TextBox x:Name="BanBox" Grid.Row="3" Grid.Column="1" Text="30"/>
+                        </Grid>
+
+                        <Button Content="✔ Применить" Click="Apply_Click" Background="#1565C0" Foreground="White"
+                                FontWeight="SemiBold" HorizontalAlignment="Left" Margin="0,0,0,4"/>
+                        <TextBlock x:Name="ProtMsg" TextWrapping="Wrap" Margin="0,0,0,18"/>
+
+                        <TextBlock Text="Адреса, заблокированные защитой" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <ListBox x:Name="BansList" Height="120" Margin="0,0,0,8"/>
+                        <Button Content="Снять все блокировки" Click="ClearBans_Click" HorizontalAlignment="Left" Margin="0,0,0,18"/>
+
+                        <TextBlock Text="Веб-интерфейс управления" FontWeight="SemiBold" Margin="0,0,0,6"/>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="WebText" VerticalAlignment="Center" Margin="0,0,12,0"/>
+                            <Button x:Name="WebBtn" Content="Открыть в браузере" Click="OpenWeb_Click"/>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- СТАТИСТИКА -->
+            <TabItem Header="  Статистика  ">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="2*"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+                        <TextBlock Text="Пакетов в секунду, последние 60 с" FontWeight="SemiBold" Margin="0,0,24,0"/>
+                        <Rectangle Width="16" Height="4" Fill="SeaGreen" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBlock Text="разрешено" Margin="0,0,16,0"/>
+                        <Rectangle Width="16" Height="4" Fill="Firebrick" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                        <TextBlock Text="заблокировано"/>
+                    </StackPanel>
+                    <Border Grid.Row="1" BorderBrush="#D1D5DB" BorderThickness="1" Background="White">
+                        <Canvas x:Name="ChartCanvas" ClipToBounds="True" SizeChanged="Chart_SizeChanged"/>
+                    </Border>
+                    <TextBlock Grid.Row="2" Text="Распределение по протоколам и топ заблокированных источников" FontWeight="SemiBold" Margin="0,12,0,6"/>
+                    <Grid Grid.Row="3">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="*"/>
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Margin="0,0,16,0">
+                            <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="TCP" VerticalAlignment="Center"/><ProgressBar x:Name="PbTcp" Grid.Column="1" Height="16"/><TextBlock x:Name="TxTcp" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center"/></Grid>
+                            <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="UDP" VerticalAlignment="Center"/><ProgressBar x:Name="PbUdp" Grid.Column="1" Height="16"/><TextBlock x:Name="TxUdp" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center"/></Grid>
+                            <Grid Margin="0,0,0,6"><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="ICMP" VerticalAlignment="Center"/><ProgressBar x:Name="PbIcmp" Grid.Column="1" Height="16"/><TextBlock x:Name="TxIcmp" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center"/></Grid>
+                            <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="60"/><ColumnDefinition Width="*"/><ColumnDefinition Width="90"/></Grid.ColumnDefinitions>
+                                <TextBlock Text="Другое" VerticalAlignment="Center"/><ProgressBar x:Name="PbOther" Grid.Column="1" Height="16"/><TextBlock x:Name="TxOther" Grid.Column="2" Margin="8,0,0,0" VerticalAlignment="Center"/></Grid>
+                        </StackPanel>
+                        <ListBox x:Name="TopList" Grid.Column="1"/>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- ЖУРНАЛ -->
+            <TabItem Header="  Журнал  ">
+                <Grid Margin="8">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+                    <WrapPanel Margin="0,0,0,8">
+                        <CheckBox x:Name="LogAllowedBox" Content="Записывать и разрешённые пакеты" Click="LogAllowed_Click"
+                                  VerticalAlignment="Center" Margin="0,0,16,0"/>
+                        <Button Content="Открыть файл журнала" Click="OpenLog_Click"/>
+                        <Button Content="Очистить окно" Click="ClearLog_Click"/>
+                    </WrapPanel>
+                    <ListBox x:Name="LogList" Grid.Row="1" FontFamily="Consolas" FontSize="12"/>
+                </Grid>
+            </TabItem>
+
+        </TabControl>
+    </DockPanel>
+</Window>

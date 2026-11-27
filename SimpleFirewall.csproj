@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PlatformTarget>x64</PlatformTarget>
+    <RootNamespace>SimpleFirewall</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- В WPF-проектах эти пространства имён не подключаются автоматически -->
+    <Using Include="System.IO" />
+    <Using Include="System.Threading" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Драйвер WinDivert нужен только для реального перехвата (см. README).
+         Если файлы лежат рядом с проектом, они копируются в папку с exe автоматически. -->
+    <None Include="WinDivert.dll" CopyToOutputDirectory="PreserveNewest" Condition="Exists('WinDivert.dll')" />
+    <None Include="WinDivert64.sys" CopyToOutputDirectory="PreserveNewest" Condition="Exists('WinDivert64.sys')" />
+  </ItemGroup>
+
+</Project>
